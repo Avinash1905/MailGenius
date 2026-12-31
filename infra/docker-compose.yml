@@ -1,0 +1,55 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    container_name: mailgenius-api
+    environment:
+      MAILGENIUS_ENV: local
+      DATABASE_URL: postgresql://mailgenius:mailgenius@postgres:5432/mailgenius
+      REDIS_URL: redis://redis:6379/0
+      RATE_LIMIT_REQUESTS: "120"
+      RATE_LIMIT_WINDOW_SECONDS: "60"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: mailgenius-postgres
+    environment:
+      POSTGRES_USER: mailgenius
+      POSTGRES_PASSWORD: mailgenius
+      POSTGRES_DB: mailgenius
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mailgenius"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: mailgenius-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  frontend:
+    image: node:20-alpine
+    container_name: mailgenius-frontend
+    working_dir: /app/frontend
+    volumes:
+      - ../frontend:/app/frontend
+    command: ["sh", "-c", "npm install && npm run dev -- --host 0.0.0.0 --port 5173"]
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
